@@ -65,7 +65,7 @@ void DX12_Renderer::GraphicsCreate(Window* aWindow)
     }
 
     int width, height;
-    aWindow->GetFrameSize(width, height);
+    aWindow->GetRenderSize(width, height);
     ID3D12Resource* texture = (ID3D12Resource*)aWindow->GetUnityTexture(); // Create the texture
     D3D12_RESOURCE_DESC textureDesc = texture->GetDesc();
 
@@ -82,7 +82,7 @@ void DX12_Renderer::GraphicsCreate(Window* aWindow)
     swapChainDesc.SampleDesc.Count = 1;
     swapChainDesc.SampleDesc.Quality = 0;
     swapChainDesc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
-    swapChainDesc.Scaling = DXGI_SCALING_NONE;
+    swapChainDesc.Scaling = aWindow->HasFixedRenderSize() ? DXGI_SCALING_STRETCH : DXGI_SCALING_NONE;
     swapChainDesc.Stereo = FALSE;
     swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
 
@@ -100,6 +100,7 @@ void DX12_Renderer::GraphicsCreate(Window* aWindow)
         &swapChain
     ));
     THROW_IF_FAILED(SwapChain2, swapChain->QueryInterface(IID_PPV_ARGS(&rd->SwapChain)));
+    swapChain->Release();
 
     for (UINT n = 0; n < NUM_B_BUFFERS; n++)
     {
@@ -333,12 +334,11 @@ void DX12_Renderer::GraphicsDestroy(Window* aWindow)
     RenderData* rd = (RenderData*)aWindow->GetRenderData();
 
     WaitForPreviousFrame(aWindow);
-    for (UINT n = 0; n < rd->CurrentRTIndex; n++)
+    for (UINT n = 0; n < NUM_B_BUFFERS; n++)
     {
         rd->RenderTargets[n]->Release();
     }
     rd->IntermediateTexture->Release();
-    rd->IntermediateFence->Release();
     rd->CommandList->Release();
     rd->IntermediateCommandList->Release();
     rd->Allocator->Release();

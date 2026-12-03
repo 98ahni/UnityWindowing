@@ -14,6 +14,24 @@ namespace Ahni.UnityWindowing
     [RequireComponent(typeof(Camera))]
     public class WindowRenderer : MonoBehaviour
     {
+        /// <summary>Optional fixed backing resolution for Windows D3D11/12. Set before enabling the window.
+        /// DXGI stretches the image to the current client area while input and resize events retain client coordinates.</summary>
+        public Vector2Int FixedRenderSize;
+
+        /// <summary>Move and resize the client area together. Win32 applies both in one operation.</summary>
+        public void SetClientRect(RectInt rect)
+        {
+            _position = rect.position;
+            _size = rect.size;
+            if (!IsWindowActive) return;
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+            Window_SetClientRect(Handle, rect.x, rect.y, rect.width, rect.height);
+#else
+            Position = rect.position;
+            Size = rect.size;
+#endif
+        }
+
         private GCHandle _pin;
         private bool _skipCloseChecks = false;
         internal IntPtr Handle { get; private set; }
@@ -23,6 +41,11 @@ namespace Ahni.UnityWindowing
         public RenderTexture RenderTexture { get; private set; } = null;
 
         private InputEmulator _inputEmulator = null;
+#if ENABLE_INPUT_SYSTEM
+        /// <summary>The virtual devices for pairing an Input Action Map to this window.</summary>
+        public UnityEngine.InputSystem.Keyboard WindowKeyboard => _inputEmulator?.Keyboard;
+        public UnityEngine.InputSystem.Mouse WindowMouse => _inputEmulator?.Mouse;
+#endif
 
         public delegate void OnMovedCallback(Vector2Int aPosition);
         public delegate void OnResizedCallback(Vector2Int aSize);
@@ -256,6 +279,12 @@ namespace Ahni.UnityWindowing
             Handle = WindowManager.CreateNativeWindow(_size.x, _size.y, _title, this);
             Camera.forceIntoRenderTexture = true;
             SetCallbacks();
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+            var api = SystemInfo.graphicsDeviceType;
+            if (FixedRenderSize.x > 0 && FixedRenderSize.y > 0 &&
+                (api == UnityEngine.Rendering.GraphicsDeviceType.Direct3D11 || api == UnityEngine.Rendering.GraphicsDeviceType.Direct3D12))
+                Window_SetRenderSize(Handle, FixedRenderSize.x, FixedRenderSize.y);
+#endif
             Window_Initialize(Handle);
             Window_GetPosition(Handle, out int x, out int y);
             _position = new Vector2Int(x, y);
@@ -282,6 +311,7 @@ namespace Ahni.UnityWindowing
             {
                 RunCloseEvent(); // The window wasn't closed normally but the the object is being destroyed which can't be aborted so ¯\_('~')_/¯
             }
+            _inputEmulator?.Dispose();
             WindowManager.DestroyWindow(this);
             Handle = IntPtr.Zero;
             _pin.Free();
@@ -505,6 +535,10 @@ namespace Ahni.UnityWindowing
             [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnDragDropEvent,
             [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnInvalidate
         );
+        [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern void Window_SetRenderSize(IntPtr window, int width, int height);
+        [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern void Window_SetClientRect(IntPtr window, int x, int y, int width, int height);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
         private static extern void Window_Initialize(IntPtr aWindow);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]

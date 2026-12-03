@@ -47,8 +47,7 @@ void DX11_Renderer::GraphicsCreate(Window* aWindow)
     THROW_IF_FAILED(Factory, CreateDXGIFactory2(0, IID_PPV_ARGS(&rd->Factory)));
 
     int width, height;
-    aWindow->GetFrameSize(width, height);
-
+    aWindow->GetRenderSize(width, height);
     ID3D11Texture2D* texture = (ID3D11Texture2D*)aWindow->GetUnityTexture(); // Create the texture
     D3D11_TEXTURE2D_DESC textureDesc;
     texture->GetDesc(&textureDesc);
@@ -66,7 +65,7 @@ void DX11_Renderer::GraphicsCreate(Window* aWindow)
     swapChainDesc.SampleDesc.Count = 1;
     swapChainDesc.SampleDesc.Quality = 0;
     swapChainDesc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
-    swapChainDesc.Scaling = DXGI_SCALING_NONE;
+    swapChainDesc.Scaling = aWindow->HasFixedRenderSize() ? DXGI_SCALING_STRETCH : DXGI_SCALING_NONE;
     swapChainDesc.Stereo = FALSE;
     swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
 
