@@ -15,7 +15,7 @@ namespace Ahni.UnityWindowing
     public class WindowRenderer : MonoBehaviour
     {
         /// <summary>Optional fixed backing resolution for Windows D3D11/12. Set before enabling the window.
-        /// DXGI stretches the image to the current client area while input and resize events retain client coordinates.</summary>
+        /// DXGI clips at the client bounds and keeps the top-left pixel fixed. Size the buffer for the largest client area.</summary>
         public Vector2Int FixedRenderSize;
 
         /// <summary>Move and resize the client area together. Win32 applies both in one operation.</summary>

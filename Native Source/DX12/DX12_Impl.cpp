@@ -82,7 +82,7 @@ void DX12_Renderer::GraphicsCreate(Window* aWindow)
     swapChainDesc.SampleDesc.Count = 1;
     swapChainDesc.SampleDesc.Quality = 0;
     swapChainDesc.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
-    swapChainDesc.Scaling = aWindow->HasFixedRenderSize() ? DXGI_SCALING_STRETCH : DXGI_SCALING_NONE;
+    swapChainDesc.Scaling = DXGI_SCALING_NONE;
     swapChainDesc.Stereo = FALSE;
     swapChainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
 
