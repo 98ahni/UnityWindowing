@@ -21,8 +21,7 @@ namespace Ahni.UnityWindowing
         /// <summary>Move and resize the client area together. Win32 applies both in one operation.</summary>
         public void SetClientRect(RectInt rect)
         {
-            _position = rect.position;
-            _size = rect.size;
+            RememberClientRect(rect);
             if (!IsWindowActive) return;
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
             Window_SetClientRect(Handle, rect.x, rect.y, rect.width, rect.height);
@@ -30,6 +29,12 @@ namespace Ahni.UnityWindowing
             Position = rect.position;
             Size = rect.size;
 #endif
+        }
+
+        internal void RememberClientRect(RectInt rect)
+        {
+            _position = rect.position;
+            _size = rect.size;
         }
 
         private GCHandle _pin;

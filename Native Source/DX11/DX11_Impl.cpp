@@ -100,7 +100,7 @@ void DX11_Renderer::GraphicsRender(Window* aWindow)
 
     backBuffer->Release();
 
-    THROW_IF_FAILED(SwapChain, rd->SwapChain->Present(1, 0));
+    THROW_IF_FAILED(SwapChain, rd->SwapChain->Present(aWindow->HasFixedRenderSize() ? 0 : 1, 0));
 
     ID3D11Device* device = DEVICE;
     THROW_IF_FAILED(RemoveReason, device->GetDeviceRemovedReason());

@@ -384,21 +384,52 @@ UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetRenderSize(Window* win
     window->SetRenderSize(width, height);
 }
 
+#ifdef _WIN32
+struct ClientPlacement { Window* window; int x, y, width, height; };
+
+static bool GetOuterPlacement(const ClientPlacement& client, HWND& hwnd, RECT& outer, UINT& flags)
+{
+    hwnd = static_cast<HWND>(client.window->GetWindowHandle());
+    POINT origin = {};
+    RECT bounds = {}, area = {};
+    if (!GetWindowRect(hwnd, &bounds) || !GetClientRect(hwnd, &area) || !ClientToScreen(hwnd, &origin)) return false;
+    flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOCOPYBITS;
+    if (client.width == area.right && client.height == area.bottom) flags |= SWP_NOSIZE;
+    if (client.x == origin.x && client.y == origin.y) flags |= SWP_NOMOVE;
+    outer.left = client.x + bounds.left - origin.x;
+    outer.top = client.y + bounds.top - origin.y;
+    outer.right = outer.left + client.width + bounds.right - bounds.left - area.right;
+    outer.bottom = outer.top + client.height + bounds.bottom - bounds.top - area.bottom;
+    return true;
+}
+
+extern "C" UNITY_INTERFACE_EXPORT int UNITY_INTERFACE_API Window_SetClientRects(const ClientPlacement* placements, int count)
+{
+    HDWP batch = BeginDeferWindowPos(count);
+    if (!batch) return 0;
+    for (int i = 0; i < count; ++i)
+    {
+        HWND hwnd; RECT outer; UINT flags;
+        if (!GetOuterPlacement(placements[i], hwnd, outer, flags))
+        {
+            EndDeferWindowPos(batch);
+            return 0;
+        }
+        if ((flags & (SWP_NOMOVE | SWP_NOSIZE)) == (SWP_NOMOVE | SWP_NOSIZE)) continue;
+        batch = DeferWindowPos(batch, hwnd, nullptr, outer.left, outer.top,
+            outer.right - outer.left, outer.bottom - outer.top, flags);
+        if (!batch) return 0;
+    }
+    return EndDeferWindowPos(batch) != FALSE;
+}
+#endif
+
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetClientRect(Window* window, int x, int y, int width, int height)
 {
 #ifdef _WIN32
-    HWND hwnd = static_cast<HWND>(window->GetWindowHandle());
-    POINT origin = {};
-    RECT outer = {}, client = {};
-    if (GetWindowRect(hwnd, &outer) && GetClientRect(hwnd, &client) && ClientToScreen(hwnd, &origin))
-    {
-        UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOCOPYBITS;
-        if (width == client.right && height == client.bottom) flags |= SWP_NOSIZE;
-        if (x == origin.x && y == origin.y) flags |= SWP_NOMOVE;
-        SetWindowPos(hwnd, nullptr, x - (origin.x - outer.left), y - (origin.y - outer.top),
-            width + outer.right - outer.left - client.right, height + outer.bottom - outer.top - client.bottom, flags);
-        return;
-    }
+    HWND hwnd; RECT outer; UINT flags;
+    if (GetOuterPlacement({window, x, y, width, height}, hwnd, outer, flags) &&
+        SetWindowPos(hwnd, nullptr, outer.left, outer.top, outer.right - outer.left, outer.bottom - outer.top, flags)) return;
 #endif
     window->SetSize(width, height);
     window->SetPosition(x, y);
