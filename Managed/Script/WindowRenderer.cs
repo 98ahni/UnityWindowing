@@ -132,7 +132,8 @@ namespace Ahni.UnityWindowing
             {
                 if (IsWindowActive)
                 {
-                    _title = Window_GetTitle(Handle);
+                    // GLFW retains ownership of the UTF-8 title until it changes or the window closes.
+                    _title = Marshal.PtrToStringUTF8(Window_GetTitle(Handle));
                 }
                 return _title;
             }
@@ -524,8 +525,7 @@ namespace Ahni.UnityWindowing
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
         private static extern void Window_SetSize(IntPtr aWindow, int aSizeX, int aSizeY);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
-        [return: MarshalAs(UnmanagedType.LPStr)]
-        private static extern string Window_GetTitle(IntPtr aWindow);
+        private static extern IntPtr Window_GetTitle(IntPtr aWindow);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
         private static extern void Window_SetTitle(IntPtr aWindow, [MarshalAs(UnmanagedType.LPStr)] string aTitle);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
