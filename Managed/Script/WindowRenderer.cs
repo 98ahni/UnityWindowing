@@ -40,9 +40,9 @@ namespace Ahni.UnityWindowing
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnResized(int aSizeX, int aSizeY);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate bool UnityOnClose(); // If 'false' is returned then don't close
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnRefresh();
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnFocused(bool anIsFocused);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnFocused(byte anIsFocused);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnKeyEvent(KeyCode aKey, KeyAction anAction, int someMods);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorEntered(bool anEntered);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorEntered(byte anEntered);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorMoved(double aPosX, double aPosY);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnMouseButtonEvent(int aButton, KeyAction anAction, int someMods);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnScrollEvent(double anOffsetX, double anOffsetY);
@@ -434,17 +434,17 @@ namespace Ahni.UnityWindowing
         {
             OnRefresh?.Invoke();
         }
-        private void Focused(bool anIsFocused)
+        private void Focused(byte anIsFocused)
         {
-            OnFocused?.Invoke(anIsFocused);
+            OnFocused?.Invoke(anIsFocused != 0);
         }
         private void KeyEvent(KeyCode aKey, KeyAction anAction, int someMods)
         {
             OnKeyEvent?.Invoke(aKey, anAction, someMods);
         }
-        private void CursorEntered(bool anEntered)
+        private void CursorEntered(byte anEntered)
         {
-            OnCursorEntered?.Invoke(anEntered);
+            OnCursorEntered?.Invoke(anEntered != 0);
         }
         private void CursorMoved(double aPosX, double aPosY)
         {
