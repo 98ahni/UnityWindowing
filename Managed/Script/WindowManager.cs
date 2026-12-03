@@ -13,6 +13,38 @@ namespace Ahni.UnityWindowing
     {
         private static Dictionary<Camera, WindowRenderer> _windowMap = new();
 
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Placement { public IntPtr Window; public int X, Y, Width, Height; }
+        private static Placement[] _placements = Array.Empty<Placement>();
+        [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern int Window_SetClientRects([In] Placement[] placements, int count);
+#endif
+
+        /// <summary>Apply multiple client rectangles in one Win32 deferred positioning transaction.
+        /// Call from the Unity thread; the arrays can be reused between frames.</summary>
+        public static void SetClientRects(WindowRenderer[] windows, RectInt[] rects)
+        {
+            if (windows == null || rects == null || windows.Length != rects.Length)
+                throw new ArgumentException("Expected one client rectangle for each window.");
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+            if (_placements.Length < windows.Length) _placements = new Placement[windows.Length];
+            int count = 0;
+            for (int i = 0; i < windows.Length; i++)
+            {
+                var w = windows[i];
+                if (!w) continue;
+                var r = rects[i];
+                w.RememberClientRect(r);
+                if (!w.IsWindowActive) continue;
+                _placements[count++] = new Placement { Window = w.Handle, X = r.x, Y = r.y, Width = r.width, Height = r.height };
+            }
+            if (count == 0 || Window_SetClientRects(_placements, count) != 0) return;
+#endif
+            for (int i = 0; i < windows.Length; i++)
+                if (windows[i]) windows[i].SetClientRect(rects[i]);
+        }
+
         internal static IntPtr CreateNativeWindow(int aWidth, int aHeight, string aTitle, WindowRenderer aWindow)
         {
             _windowMap[aWindow.Camera] = aWindow;

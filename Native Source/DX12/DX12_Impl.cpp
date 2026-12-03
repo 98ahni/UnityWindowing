@@ -65,7 +65,7 @@ void DX12_Renderer::GraphicsCreate(Window* aWindow)
     }
 
     int width, height;
-    aWindow->GetFrameSize(width, height);
+    aWindow->GetRenderSize(width, height);
     ID3D12Resource* texture = (ID3D12Resource*)aWindow->GetUnityTexture(); // Create the texture
     D3D12_RESOURCE_DESC textureDesc = texture->GetDesc();
 
@@ -100,6 +100,7 @@ void DX12_Renderer::GraphicsCreate(Window* aWindow)
         &swapChain
     ));
     THROW_IF_FAILED(SwapChain2, swapChain->QueryInterface(IID_PPV_ARGS(&rd->SwapChain)));
+    swapChain->Release();
 
     for (UINT n = 0; n < NUM_B_BUFFERS; n++)
     {
@@ -321,7 +322,7 @@ void DX12_Renderer::GraphicsRender(Window* aWindow)
     rd->CommandQueue->ExecuteCommandLists(1, commandLists);
 
     // Present
-    THROW_IF_FAILED(SwapChain, rd->SwapChain->Present(1, 0));
+    THROW_IF_FAILED(SwapChain, rd->SwapChain->Present(aWindow->HasFixedRenderSize() ? 0 : 1, 0));
     THROW_IF_FAILED(RemoveReason, DEVICE->GetDeviceRemovedReason());
 
     // Wait for this frame's GPU work to finish before the next Render() reuses the allocator
@@ -333,12 +334,11 @@ void DX12_Renderer::GraphicsDestroy(Window* aWindow)
     RenderData* rd = (RenderData*)aWindow->GetRenderData();
 
     WaitForPreviousFrame(aWindow);
-    for (UINT n = 0; n < rd->CurrentRTIndex; n++)
+    for (UINT n = 0; n < NUM_B_BUFFERS; n++)
     {
         rd->RenderTargets[n]->Release();
     }
     rd->IntermediateTexture->Release();
-    rd->IntermediateFence->Release();
     rd->CommandList->Release();
     rd->IntermediateCommandList->Release();
     rd->Allocator->Release();

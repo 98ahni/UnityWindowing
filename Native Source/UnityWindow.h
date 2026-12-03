@@ -32,6 +32,9 @@ public:
 	void SetRenderData(void* someRenderData);
 	void GetPosition(int& aPosX, int& aPosY);
 	void GetSize(int& aSizeX, int& aSizeY);
+	void GetRenderSize(int& width, int& height);
+	void SetRenderSize(int width, int height);
+	bool HasFixedRenderSize() const { return _renderWidth > 0 && _renderHeight > 0; }
 	void GetFrameSize(int& aSizeX, int& aSizeY);
 	void SetPosition(int aPosX, int aPosY);
 	void SetSize(int aSizeX ,int aSizeY);
@@ -60,6 +63,7 @@ public:
 private:
 	friend class WindowManager;
 	GLFWwindow* _window;
+	int _renderWidth = 0, _renderHeight = 0;
 	void* _renderData = nullptr;
 
 	void DestroyInternal();
@@ -120,6 +124,8 @@ extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetCallbacks(
 	UnityOnDragDropEvent aUnityOnDragDropEvent,
 	UnityGetTexture aUnitygetTexture
 );
+extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetRenderSize(Window* window, int width, int height);
+extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetClientRect(Window* window, int x, int y, int width, int height);
 extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_Initialize(Window* aWindow);
 extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_Recreate(Window* aWindow, int aWidth, int aHeight, const char* aTitle);
 extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_NewFrame(Window* aWindow);

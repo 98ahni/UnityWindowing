@@ -20,6 +20,8 @@ namespace Ahni.UnityWindowing
 #if ENABLE_INPUT_SYSTEM
         private Keyboard _keyboard;
         private Mouse _mouse;
+        internal Keyboard Keyboard => _keyboard;
+        internal Mouse Mouse => _mouse;
 #endif
         private Camera _camera;
 
@@ -33,11 +35,11 @@ namespace Ahni.UnityWindowing
 #endif
             _camera = aCamera;
         }
-        ~InputEmulator()
+        internal void Dispose()
         {
 #if ENABLE_INPUT_SYSTEM
-            InputSystem.RemoveDevice(_keyboard);
-            InputSystem.RemoveDevice(_mouse);
+            if (_keyboard.added) InputSystem.RemoveDevice(_keyboard);
+            if (_mouse.added) InputSystem.RemoveDevice(_mouse);
 #endif
         }
 

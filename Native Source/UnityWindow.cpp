@@ -110,6 +110,19 @@ void Window::GetFrameSize(int& aSizeX, int& aSizeY)
     glfwGetFramebufferSize(_window, &aSizeX, &aSizeY);
 }
 
+void Window::GetRenderSize(int& width, int& height)
+{
+    if (!HasFixedRenderSize()) { GetFrameSize(width, height); return; }
+    width = _renderWidth;
+    height = _renderHeight;
+}
+
+void Window::SetRenderSize(int width, int height)
+{
+    _renderWidth = width;
+    _renderHeight = height;
+}
+
 void Window::SetPosition(int aPosX, int aPosY)
 {
     glfwSetWindowPos(_window, aPosX, aPosY);
@@ -226,7 +239,7 @@ UnityTexturePtr Window::GetUnityTexture(int aSizeX, int aSizeY)
 UnityTexturePtr Window::GetUnityTexture()
 {
     int x, y;
-    GetFrameSize(x, y);
+    GetRenderSize(x, y);
     return _unityGetTexture(x, y);
 }
 
@@ -246,7 +259,7 @@ void Window::OnMoved(int aPosX, int aPosY)
 void Window::OnResized(int anX, int aY)
 {
     _unityOnResized(anX, aY);
-    WindowManager::GetRenderer()->GraphicsInvalidate(this);
+    if (!HasFixedRenderSize()) WindowManager::GetRenderer()->GraphicsInvalidate(this);
 }
 
 void Window::OnClose()
@@ -364,6 +377,62 @@ extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetCallbacks(
         aUnityOnDragDropEvent,
         aUnityOnInvalidate
     );
+}
+
+UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetRenderSize(Window* window, int width, int height)
+{
+    window->SetRenderSize(width, height);
+}
+
+#ifdef _WIN32
+struct ClientPlacement { Window* window; int x, y, width, height; };
+
+static bool GetOuterPlacement(const ClientPlacement& client, HWND& hwnd, RECT& outer, UINT& flags)
+{
+    hwnd = static_cast<HWND>(client.window->GetWindowHandle());
+    POINT origin = {};
+    RECT bounds = {}, area = {};
+    if (!GetWindowRect(hwnd, &bounds) || !GetClientRect(hwnd, &area) || !ClientToScreen(hwnd, &origin)) return false;
+    flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOCOPYBITS;
+    if (client.width == area.right && client.height == area.bottom) flags |= SWP_NOSIZE;
+    if (client.x == origin.x && client.y == origin.y) flags |= SWP_NOMOVE;
+    outer.left = client.x + bounds.left - origin.x;
+    outer.top = client.y + bounds.top - origin.y;
+    outer.right = outer.left + client.width + bounds.right - bounds.left - area.right;
+    outer.bottom = outer.top + client.height + bounds.bottom - bounds.top - area.bottom;
+    return true;
+}
+
+extern "C" UNITY_INTERFACE_EXPORT int UNITY_INTERFACE_API Window_SetClientRects(const ClientPlacement* placements, int count)
+{
+    HDWP batch = BeginDeferWindowPos(count);
+    if (!batch) return 0;
+    for (int i = 0; i < count; ++i)
+    {
+        HWND hwnd; RECT outer; UINT flags;
+        if (!GetOuterPlacement(placements[i], hwnd, outer, flags))
+        {
+            EndDeferWindowPos(batch);
+            return 0;
+        }
+        if ((flags & (SWP_NOMOVE | SWP_NOSIZE)) == (SWP_NOMOVE | SWP_NOSIZE)) continue;
+        batch = DeferWindowPos(batch, hwnd, nullptr, outer.left, outer.top,
+            outer.right - outer.left, outer.bottom - outer.top, flags);
+        if (!batch) return 0;
+    }
+    return EndDeferWindowPos(batch) != FALSE;
+}
+#endif
+
+UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetClientRect(Window* window, int x, int y, int width, int height)
+{
+#ifdef _WIN32
+    HWND hwnd; RECT outer; UINT flags;
+    if (GetOuterPlacement({window, x, y, width, height}, hwnd, outer, flags) &&
+        SetWindowPos(hwnd, nullptr, outer.left, outer.top, outer.right - outer.left, outer.bottom - outer.top, flags)) return;
+#endif
+    window->SetSize(width, height);
+    window->SetPosition(x, y);
 }
 
 UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_Initialize(Window* aWindow)

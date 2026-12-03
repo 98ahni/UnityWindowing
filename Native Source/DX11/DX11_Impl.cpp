@@ -47,8 +47,7 @@ void DX11_Renderer::GraphicsCreate(Window* aWindow)
     THROW_IF_FAILED(Factory, CreateDXGIFactory2(0, IID_PPV_ARGS(&rd->Factory)));
 
     int width, height;
-    aWindow->GetFrameSize(width, height);
-
+    aWindow->GetRenderSize(width, height);
     ID3D11Texture2D* texture = (ID3D11Texture2D*)aWindow->GetUnityTexture(); // Create the texture
     D3D11_TEXTURE2D_DESC textureDesc;
     texture->GetDesc(&textureDesc);
@@ -101,7 +100,7 @@ void DX11_Renderer::GraphicsRender(Window* aWindow)
 
     backBuffer->Release();
 
-    THROW_IF_FAILED(SwapChain, rd->SwapChain->Present(1, 0));
+    THROW_IF_FAILED(SwapChain, rd->SwapChain->Present(aWindow->HasFixedRenderSize() ? 0 : 1, 0));
 
     ID3D11Device* device = DEVICE;
     THROW_IF_FAILED(RemoveReason, device->GetDeviceRemovedReason());
