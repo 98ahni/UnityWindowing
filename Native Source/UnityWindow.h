@@ -19,6 +19,23 @@ typedef void (UNITY_INTERFACE_API* UnityOnScrollEvent)(double anOffsetX, double 
 typedef void (UNITY_INTERFACE_API* UnityOnDragDropEvent)(int aCount, const char** somePaths);
 typedef UnityTexturePtr (UNITY_INTERFACE_API* UnityGetTexture)(int aSizeX, int aSizeY);	// The renderer requests the texture
 
+// Ordered to match the managed callback table. The cookie identifies the owning renderer.
+struct WindowCallbacks
+{
+	void (UNITY_INTERFACE_API* Moved)(void* context, int x, int y);
+	void (UNITY_INTERFACE_API* Resized)(void* context, int x, int y);
+	bool (UNITY_INTERFACE_API* Close)(void* context);
+	void (UNITY_INTERFACE_API* Refresh)(void* context);
+	void (UNITY_INTERFACE_API* Focused)(void* context, bool value);
+	void (UNITY_INTERFACE_API* KeyEvent)(void* context, UnityKeyCode key, UnityKeyAction action, int mods);
+	void (UNITY_INTERFACE_API* CursorEntered)(void* context, bool value);
+	void (UNITY_INTERFACE_API* CursorMoved)(void* context, double x, double y);
+	void (UNITY_INTERFACE_API* MouseButtonEvent)(void* context, int button, int action, int mods);
+	void (UNITY_INTERFACE_API* ScrollEvent)(void* context, double x, double y);
+	void (UNITY_INTERFACE_API* DragDropEvent)(void* context, int count, const char** paths);
+	UnityTexturePtr (UNITY_INTERFACE_API* GetTexture)(void* context, int width, int height);
+};
+
 struct GLFWwindow;
 class Window
 {
@@ -49,6 +66,7 @@ public:
 	void Focus();
 	void Hide();
 
+	void SetContextCallbacks(void* context, const WindowCallbacks& callbacks);
 	void Create();
 	void Recreate(int aWidth, int aHeight, const char* aTitle);
 	void NewFrame();
@@ -61,6 +79,9 @@ private:
 	friend class WindowManager;
 	GLFWwindow* _window;
 	void* _renderData = nullptr;
+
+	WindowCallbacks _callbacks{};
+	void* _callbackContext = nullptr;
 
 	void DestroyInternal();
 
@@ -105,6 +126,7 @@ private:
 	UnityGetTexture _unityGetTexture;
 };
 
+extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetContextCallbacks(Window* window, void* context, const WindowCallbacks* callbacks);
 extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetCallbacks(
 	Window* aWindow,
 	UnityOnMoved aUnityOnMoved,

@@ -14,7 +14,7 @@ namespace Ahni.UnityWindowing
     [RequireComponent(typeof(Camera))]
     public class WindowRenderer : MonoBehaviour
     {
-        private GCHandle _pin;
+        private GCHandle _callbackOwner;
         private bool _skipCloseChecks = false;
         internal IntPtr Handle { get; private set; }
         /// <summary> The Camera rendering to this window. </summary>
@@ -36,20 +36,18 @@ namespace Ahni.UnityWindowing
         public delegate void OnScrollEventCallback(Vector2 anOffset);
         public delegate void OnDragDropEventCallback(string[] somePaths);
 
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnMoved(int aPosX, int aPosY);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnResized(int aSizeX, int aSizeY);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate bool UnityOnClose(); // If 'false' is returned then don't close
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnRefresh();
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnFocused(bool anIsFocused);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnKeyEvent(KeyCode aKey, KeyAction anAction, int someMods);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorEntered(bool anEntered);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorMoved(double aPosX, double aPosY);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnMouseButtonEvent(int aButton, KeyAction anAction, int someMods);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnScrollEvent(double anOffsetX, double anOffsetY);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-        private delegate void UnityOnDragDropEvent(int aCount,
-            [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPStr, SizeParamIndex = 0)] string[] somePaths);
-        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate IntPtr UnityGetTexture(int aSizeX, int aSizeY);  // The renderer requests the texture
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnMoved(IntPtr context, int x, int y);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnResized(IntPtr context, int x, int y);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate byte UnityOnClose(IntPtr context);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnRefresh(IntPtr context);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnFocused(IntPtr context, byte value);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnKeyEvent(IntPtr context, KeyCode key, KeyAction action, int mods);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorEntered(IntPtr context, byte value);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnCursorMoved(IntPtr context, double x, double y);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnMouseButtonEvent(IntPtr context, int button, KeyAction action, int mods);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnScrollEvent(IntPtr context, double x, double y);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void UnityOnDragDropEvent(IntPtr context, int count, IntPtr paths);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate IntPtr UnityGetTexture(IntPtr context, int width, int height);
 
         /// <summary> Called whenever the window was moved.
         /// <code><see cref="void"/> <see cref="OnMovedCallback"/>(<see cref="Vector2Int"/> <see cref="aPosition"/>)</code></summary>
@@ -86,18 +84,39 @@ namespace Ahni.UnityWindowing
         /// <code><see cref="void"/> <see cref="OnDragDropEventCallback"/>(<see cref="string"/>[] <see cref="somePaths"/>)</code></summary>
         public event OnDragDropEventCallback OnDragDropEvent;
 
-        private UnityOnMoved _unityOnMoved;
-        private UnityOnResized _unityOnResized;
-        private UnityOnClose _unityOnClose;
-        private UnityOnRefresh _unityOnRefresh;
-        private UnityOnFocused _unityOnFocused;
-        private UnityOnKeyEvent _unityOnKeyEvent;
-        private UnityOnCursorEntered _unityOnCursorEntered;
-        private UnityOnCursorMoved _unityOnCursorMoved;
-        private UnityOnMouseButtonEvent _unityOnMouseButtonEvent;
-        private UnityOnScrollEvent _unityOnScrollEvent;
-        private UnityOnDragDropEvent _unityOnDragDropEvent;
-        private UnityGetTexture _unityGetTexture;
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowCallbacks
+        {
+            public UnityOnMoved Moved;
+            public UnityOnResized Resized;
+            public UnityOnClose Close;
+            public UnityOnRefresh Refresh;
+            public UnityOnFocused Focused;
+            public UnityOnKeyEvent KeyEvent;
+            public UnityOnCursorEntered CursorEntered;
+            public UnityOnCursorMoved CursorMoved;
+            public UnityOnMouseButtonEvent MouseButtonEvent;
+            public UnityOnScrollEvent ScrollEvent;
+            public UnityOnDragDropEvent DragDropEvent;
+            public UnityGetTexture GetTexture;
+        }
+
+        // Keep the static delegates alive for every native window and both scripting backends.
+        private static WindowCallbacks callbacks = new()
+        {
+            Moved = NativeMoved,
+            Resized = NativeResized,
+            Close = NativeClose,
+            Refresh = NativeRefresh,
+            Focused = NativeFocused,
+            KeyEvent = NativeKeyEvent,
+            CursorEntered = NativeCursorEntered,
+            CursorMoved = NativeCursorMoved,
+            MouseButtonEvent = NativeMouseButtonEvent,
+            ScrollEvent = NativeScrollEvent,
+            DragDropEvent = NativeDragDropEvent,
+            GetTexture = NativeGetTexture,
+        };
 
         /// <summary> A struct containing various settings for the creation of new windows. </summary>
         /// <remarks><b> If these are changed after the window has first been shown, the method <see cref="ApplyProperties"/> has to be called. </b></remarks>
@@ -241,7 +260,7 @@ namespace Ahni.UnityWindowing
         {
             _skipCloseChecks = false;
             if (IsWindowActive) { return; }
-            _pin = GCHandle.Alloc(this, GCHandleType.Pinned);
+            _callbackOwner = GCHandle.Alloc(this);
             Camera = GetComponent<Camera>();
             if (_inputEmulator == null)
             {
@@ -255,7 +274,7 @@ namespace Ahni.UnityWindowing
             WindowManager.SetupNextWindow(CreationProperties);
             Handle = WindowManager.CreateNativeWindow(_size.x, _size.y, _title, this);
             Camera.forceIntoRenderTexture = true;
-            SetCallbacks();
+            Window_SetContextCallbacks(Handle, GCHandle.ToIntPtr(_callbackOwner), ref callbacks);
             Window_Initialize(Handle);
             Window_GetPosition(Handle, out int x, out int y);
             _position = new Vector2Int(x, y);
@@ -284,7 +303,7 @@ namespace Ahni.UnityWindowing
             }
             WindowManager.DestroyWindow(this);
             Handle = IntPtr.Zero;
-            _pin.Free();
+            if (_callbackOwner.IsAllocated) _callbackOwner.Free();
         }
 
         /// <summary> Shorthand for activating the GameObject. </summary>
@@ -365,37 +384,57 @@ namespace Ahni.UnityWindowing
             }
         }
 
-        private void SetCallbacks()
-        {
-            _unityOnMoved = Moved;
-            _unityOnResized = Resized;
-            _unityOnClose = Close;
-            _unityOnRefresh = Refresh;
-            _unityOnFocused = Focused;
-            _unityOnKeyEvent = KeyEvent;
-            _unityOnCursorEntered = CursorEntered;
-            _unityOnCursorMoved = CursorMoved;
-            _unityOnMouseButtonEvent = MouseButtonEvent;
-            _unityOnScrollEvent = ScrollEvent;
-            _unityOnDragDropEvent = DragDropEvent;
-            _unityGetTexture = GetTexture;
+        private static WindowRenderer Owner(IntPtr context) =>
+            (WindowRenderer)GCHandle.FromIntPtr(context).Target;
 
-            Window_SetCallbacks(
-                Handle,
-                Marshal.GetFunctionPointerForDelegate(_unityOnMoved),
-                Marshal.GetFunctionPointerForDelegate(_unityOnResized),
-                Marshal.GetFunctionPointerForDelegate(_unityOnClose),
-                Marshal.GetFunctionPointerForDelegate(_unityOnRefresh),
-                Marshal.GetFunctionPointerForDelegate(_unityOnFocused),
-                Marshal.GetFunctionPointerForDelegate(_unityOnKeyEvent),
-                Marshal.GetFunctionPointerForDelegate(_unityOnCursorEntered),
-                Marshal.GetFunctionPointerForDelegate(_unityOnCursorMoved),
-                Marshal.GetFunctionPointerForDelegate(_unityOnMouseButtonEvent),
-                Marshal.GetFunctionPointerForDelegate(_unityOnScrollEvent),
-                Marshal.GetFunctionPointerForDelegate(_unityOnDragDropEvent),
-                Marshal.GetFunctionPointerForDelegate(_unityGetTexture)
-            );
-        }
+        [AOT.MonoPInvokeCallback(typeof(UnityOnMoved))]
+        private static void NativeMoved(IntPtr context, int x, int y) =>
+            Owner(context).Moved(x, y);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnResized))]
+        private static void NativeResized(IntPtr context, int x, int y) =>
+            Owner(context).Resized(x, y);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnClose))]
+        private static byte NativeClose(IntPtr context) =>
+            Owner(context).Close() ? (byte)1 : (byte)0;
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnRefresh))]
+        private static void NativeRefresh(IntPtr context) =>
+            Owner(context).Refresh();
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnFocused))]
+        private static void NativeFocused(IntPtr context, byte value) =>
+            Owner(context).Focused(value);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnKeyEvent))]
+        private static void NativeKeyEvent(IntPtr context, KeyCode key, KeyAction action, int mods) =>
+            Owner(context).KeyEvent(key, action, mods);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnCursorEntered))]
+        private static void NativeCursorEntered(IntPtr context, byte value) =>
+            Owner(context).CursorEntered(value);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnCursorMoved))]
+        private static void NativeCursorMoved(IntPtr context, double x, double y) =>
+            Owner(context).CursorMoved(x, y);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnMouseButtonEvent))]
+        private static void NativeMouseButtonEvent(IntPtr context, int button, KeyAction action, int mods) =>
+            Owner(context).MouseButtonEvent(button, action, mods);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnScrollEvent))]
+        private static void NativeScrollEvent(IntPtr context, double x, double y) =>
+            Owner(context).ScrollEvent(x, y);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityOnDragDropEvent))]
+        private static void NativeDragDropEvent(IntPtr context, int count, IntPtr paths) =>
+            Owner(context).DragDropEvent(count, paths);
+
+        [AOT.MonoPInvokeCallback(typeof(UnityGetTexture))]
+        private static IntPtr NativeGetTexture(IntPtr context, int width, int height) =>
+            Owner(context).GetTexture(width, height);
+
         private void Moved(int aPosX, int aPosY)
         {
             _position = new(aPosX, aPosY);
@@ -434,17 +473,17 @@ namespace Ahni.UnityWindowing
         {
             OnRefresh?.Invoke();
         }
-        private void Focused(bool anIsFocused)
+        private void Focused(byte anIsFocused)
         {
-            OnFocused?.Invoke(anIsFocused);
+            OnFocused?.Invoke(anIsFocused != 0);
         }
         private void KeyEvent(KeyCode aKey, KeyAction anAction, int someMods)
         {
             OnKeyEvent?.Invoke(aKey, anAction, someMods);
         }
-        private void CursorEntered(bool anEntered)
+        private void CursorEntered(byte anEntered)
         {
-            OnCursorEntered?.Invoke(anEntered);
+            OnCursorEntered?.Invoke(anEntered != 0);
         }
         private void CursorMoved(double aPosX, double aPosY)
         {
@@ -458,9 +497,13 @@ namespace Ahni.UnityWindowing
         {
             OnScrollEvent?.Invoke(new((float)anOffsetX, (float)anOffsetY));
         }
-        private void DragDropEvent(int aCount, string[] somePaths)
+        private void DragDropEvent(int count, IntPtr paths)
         {
-            OnDragDropEvent?.Invoke(somePaths);
+            if (OnDragDropEvent == null) return;
+            var filenames = new string[count];
+            for (int i = 0; i < count; i++)
+                filenames[i] = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(paths, i * IntPtr.Size));
+            OnDragDropEvent.Invoke(filenames);
         }
         private IntPtr GetTexture(int aSizeX, int aSizeY)
         {
@@ -490,21 +533,7 @@ namespace Ahni.UnityWindowing
         }
 
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
-        private static extern void Window_SetCallbacks(
-            IntPtr aWindow,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnMoved,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnResized,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnClose,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnRefresh,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnFocused,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnKeyEvent,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnCursorEntered,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnCursorMoved,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnMouseButtonEvent,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnScrollEvent,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnDragDropEvent,
-            [MarshalAs(UnmanagedType.FunctionPtr)] IntPtr aUnityOnInvalidate
-        );
+        private static extern void Window_SetContextCallbacks(IntPtr window, IntPtr context, ref WindowCallbacks callbacks);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
         private static extern void Window_Initialize(IntPtr aWindow);
         [DllImport("UnityWindows.dll", CallingConvention = CallingConvention.StdCall)]
