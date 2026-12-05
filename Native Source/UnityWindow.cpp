@@ -220,14 +220,14 @@ void Window::Destroy()
 
 UnityTexturePtr Window::GetUnityTexture(int aSizeX, int aSizeY)
 {
-    return _unityGetTexture(aSizeX, aSizeY);
+    return _callbackContext ? _callbacks.GetTexture(_callbackContext, aSizeX, aSizeY) : _unityGetTexture(aSizeX, aSizeY);
 }
 
 UnityTexturePtr Window::GetUnityTexture()
 {
     int x, y;
     GetFrameSize(x, y);
-    return _unityGetTexture(x, y);
+    return _callbackContext ? _callbacks.GetTexture(_callbackContext, x, y) : _unityGetTexture(x, y);
 }
 
 void Window::DestroyInternal()
@@ -240,18 +240,20 @@ void Window::DestroyInternal()
 
 void Window::OnMoved(int aPosX, int aPosY)
 {
-    _unityOnMoved(aPosX, aPosY);
+    if (_callbackContext) _callbacks.Moved(_callbackContext, aPosX, aPosY);
+    else _unityOnMoved(aPosX, aPosY);
 }
 
 void Window::OnResized(int anX, int aY)
 {
-    _unityOnResized(anX, aY);
+    if (_callbackContext) _callbacks.Resized(_callbackContext, anX, aY);
+    else _unityOnResized(anX, aY);
     WindowManager::GetRenderer()->GraphicsInvalidate(this);
 }
 
 void Window::OnClose()
 {
-    if (!_unityOnClose())
+    if (!(_callbackContext ? _callbacks.Close(_callbackContext) : _unityOnClose()))
     {
         glfwSetWindowShouldClose(_window, 0);
         return;
@@ -261,12 +263,14 @@ void Window::OnClose()
 
 void Window::OnRefresh()
 {
-    _unityOnRefresh();
+    if (_callbackContext) _callbacks.Refresh(_callbackContext);
+    else _unityOnRefresh();
 }
 
 void Window::OnFocused(bool anIsFocused)
 {
-    _unityOnFocused(anIsFocused);
+    if (_callbackContext) _callbacks.Focused(_callbackContext, anIsFocused);
+    else _unityOnFocused(anIsFocused);
 }
 
 void Window::OnKeyEvent(int aKey, int aScancode, int anAction, int someMods)
@@ -276,32 +280,50 @@ void Window::OnKeyEvent(int aKey, int aScancode, int anAction, int someMods)
     {
         keyCode = NativeScan2UnityKeyCode(aScancode);
     }
-    _unityOnKeyEvent(keyCode, (UnityKeyAction)anAction, someMods);
+    if (_callbackContext) _callbacks.KeyEvent(_callbackContext, keyCode, (UnityKeyAction)anAction, someMods);
+    else _unityOnKeyEvent(keyCode, (UnityKeyAction)anAction, someMods);
 }
 
 void Window::OnCursorEntered(bool anEntered)
 {
-    _unityOnCursorEntered(anEntered);
+    if (_callbackContext) _callbacks.CursorEntered(_callbackContext, anEntered);
+    else _unityOnCursorEntered(anEntered);
 }
 
 void Window::OnCursorMoved(double aPosX, double aPosY)
 {
-    _unityOnCursorMoved(aPosX, aPosY);
+    if (_callbackContext) _callbacks.CursorMoved(_callbackContext, aPosX, aPosY);
+    else _unityOnCursorMoved(aPosX, aPosY);
 }
 
 void Window::OnMouseButtonEvent(int aButton, int anAction, int someMods)
 {
-    _unityOnMouseButtonEvent(aButton, anAction, someMods);
+    if (_callbackContext) _callbacks.MouseButtonEvent(_callbackContext, aButton, anAction, someMods);
+    else _unityOnMouseButtonEvent(aButton, anAction, someMods);
 }
 
 void Window::OnScrollEvent(double anOffsetX, double anOffsetY)
 {
-    _unityOnScrollEvent(anOffsetX, anOffsetY);
+    if (_callbackContext) _callbacks.ScrollEvent(_callbackContext, anOffsetX, anOffsetY);
+    else _unityOnScrollEvent(anOffsetX, anOffsetY);
 }
 
 void Window::OnDragDropEvent(int aCount, const char** somePaths)
 {
-    _unityOnDragDropEvent(aCount, somePaths);
+    if (_callbackContext) _callbacks.DragDropEvent(_callbackContext, aCount, somePaths);
+    else _unityOnDragDropEvent(aCount, somePaths);
+}
+
+void Window::SetContextCallbacks(void* context, const WindowCallbacks& callbacks)
+{
+    _callbacks = callbacks;
+    _callbackContext = context;
+}
+
+extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API Window_SetContextCallbacks(
+    Window* window, void* context, const WindowCallbacks* callbacks)
+{
+    window->SetContextCallbacks(context, *callbacks);
 }
 
 void Window_SetCallbacksInternal(
@@ -320,6 +342,7 @@ void Window_SetCallbacksInternal(
     UnityGetTexture aUnityOnInvalidate
 )
 {
+    aWindow->_callbackContext = nullptr;
     aWindow->_unityOnMoved = aUnityOnMoved;
     aWindow->_unityOnResized = aUnityOnResized;
     aWindow->_unityOnClose = aUnityOnClose;
